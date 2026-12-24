@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Aprende inglés</title>
+<meta name="claude:search" content="Aplicación para que hispanohablantes aprendan inglés en tres niveles: básico, intermedio y experto. Se hacen lecciones cortas, repasos espaciados y práctica de speaking con voz, corrección y conversación con Claude. Muestra una ruta de estaciones sobre fondos ilustrados, con temas, avatares y voces configurables. Parecida a Duolingo; curso de inglés, English course for Spanish speakers.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b45c9"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="scene" aria-hidden="true"></div>
+<header id="top"></header>
+<main id="main" tabindex="-1"></main>
+<nav id="nav" aria-label="Secciones"></nav>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="courses/en.js"></script>
+<script src="art.js"></script>
+<script src="voice.js"></script>
+<script src="app.js"></script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "aprende-ingles",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App web para aprender inglés, con lecciones sin conexión",
+  "scripts": { "build": "node build.mjs https://claude.ai/artifact/SqoALN6kWKwagqEGkx3y1r", "test": "node test.cjs 1 && node test.cjs 2" }
+}
