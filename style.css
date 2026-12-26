@@ -76,4 +76,5 @@ table{width:100%;border-collapse:collapse}td{padding:9px 0;border-top:1px solid 
 .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end}.wk div{display:grid;gap:4px;text-align:center;font-size:.85rem}.wk i{background:var(--f0);border-radius:6px 6px 0 0;min-height:3px}
 label{font-weight:700;display:block;margin-bottom:6px}select.ti{padding-right:8px}input[type=range]{width:100%;height:44px;accent-color:var(--f0)}
 .ex{color:var(--mute)}s{color:var(--no)}
+@media(max-width:420px){.seg button{font-size:.9rem;padding:4px 1px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

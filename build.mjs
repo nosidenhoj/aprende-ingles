@@ -1,6 +1,6 @@
 /* node build.mjs [url-en-línea]  ->  dist/online (Claude), dist/web (instalable, sin conexión) y dist/aprende-ingles.html (un solo archivo) */
 import fs from 'node:fs'; import crypto from 'node:crypto';
-const url = process.argv[2] || '', S = 'src/', rd = f => fs.readFileSync(S + f, 'utf8'), JS = ['courses/en.js', 'art.js', 'voice.js', 'app.js'], FT = ['figtree', 'gabarito'];
+const url = process.argv[2] || '', S = 'src/', rd = f => fs.readFileSync(S + f, 'utf8'), JS = ['courses/en.js', 'courses/en-negocios.js', 'courses/en-frases.js', 'art.js', 'voice.js', 'app.js'], FT = ['figtree', 'gabarito'];
 const app = rd('app.js').replace('__ONLINE__', () => url), src = f => f === 'app.js' ? app : rd(f);
 fs.rmSync('dist', { recursive: true, force: true });
 let css = rd('style.css'); for (const f of FT) css = css.replace(`fonts/${f}.woff2`, () => 'data:font/woff2;base64,' + fs.readFileSync(`${S}fonts/${f}.woff2`).toString('base64'));
@@ -15,11 +15,8 @@ if (fs.existsSync('icons')) fs.cpSync('icons', W, { recursive: true });
 fs.writeFileSync(W + 'manifest.webmanifest', JSON.stringify({ name: 'Aprende inglés', short_name: 'Inglés', lang: 'es', start_url: './', scope: './', display: 'standalone', orientation: 'portrait', background_color: '#1b45c9', theme_color: '#1b45c9', icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }, { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }] }, null, 1));
 fs.writeFileSync(W + 'index.html', rd('index.html').replace('<!--pwa-->', '<meta name="theme-color" content="#1b45c9"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon-192.png">').replace('</body>', '<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})</script>\n</body>'));
 const files = ['./', 'style.css', ...JS, ...FT.map(f => `fonts/${f}.woff2`), 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
-const v = crypto.createHash('sha1').update(one).digest('hex').slice(0, 10);
-fs.writeFileSync(W + 'sw.js', `const V='ingles-${v}',F=${JSON.stringify(files)};
-addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>skipWaiting())));
-addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('ingles-')&&x!==V).map(x=>caches.delete(x)))).then(()=>clients.claim())));
-addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===location.origin)e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request)))});\n`);
+const sw = fs.readFileSync('pwa/sw.js', 'utf8'), v = crypto.createHash('sha1').update(one + sw).digest('hex').slice(0, 10);
+fs.writeFileSync(W + 'sw.js', sw.replace('__V__', v).replace('__F__', JSON.stringify(files)));
 console.log('ok', v, (one.length / 1024 | 0) + ' KB');
 /* GitHub Pages sirve la raíz del repositorio: se copia allí la versión instalable. */
 fs.cpSync('dist/web', '.', { recursive: true }); fs.writeFileSync('.nojekyll', '');

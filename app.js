@@ -16,7 +16,7 @@ const UN = C.levels.flatMap(l => l.units.map((u, i) => Object.assign(u, { lv: l,
 const LES = ['Palabras', 'Gramática', 'Práctica'];
 
 /* ---------- Estado ---------- */
-const CFG = { tema: 'londres', fondo: 'ciudad', modo: '', letra: '', level: 'b', goal: 10, me: null, tutor: 'nina', gen: 'auto', src: 'auto', uri: '', claude: '', rate: 1, accent: 'US', flow: true, rem: { on: true, h: '19:00', d: [1, 2, 3, 4, 5] } };
+const CFG = { tema: 'londres', fondo: 'ciudad', modo: '', letra: '', level: 'b', goal: 10, me: null, tutor: 'nina', gen: 'auto', src: 'auto', uri: '', claude: '', rate: 1, accent: 'US', flow: true, rem: { on: true, h: '19:00', d: [1, 2, 3, 4, 5], lv: '' } };
 const blank = () => ({ v: 1, r: 0, les: {}, cards: {}, days: {}, own: {}, cfg: {}, ct: 0 });
 const ls = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
 let S = Object.assign(blank(), ls.get(KEY));
@@ -64,7 +64,7 @@ setInterval(() => {
 }, 1000);
 addEventListener('visibilitychange', () => { if (document.hidden) { Voice.stop(); Voice.hush(); Voice.endRec(); save(1); } });
 addEventListener('pagehide', () => ls.set(KEY, S));
-const practicing = () => !!ses && route() === 'leccion' || ['frases', 'dialogo', 'claude', 'sonido'].includes(route()) || (!ses && route().startsWith('u-'));
+const practicing = () => !!ses && route() === 'leccion' || ['frases', 'dialogo', 'claude', 'sonido', 'hoy'].includes(route()) || (!ses && route().startsWith('u-'));
 
 /* ---------- Comparar respuestas ---------- */
 const NUM = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
@@ -149,8 +149,8 @@ async function talk() {
 
 /* ---------- Conversación con Claude ---------- */
 let sample = null, chat = ls.get(KEY + '-chat'), dl = null, talking = false;
-const TOP = { b: [['Conocernos', 'Small talk to get to know each other'], ['Pedir en un café', 'Role play: you are the barista, the learner orders'], ['Mi día', 'Talk about daily routines'], ['Mi familia', 'Talk about family and home']], i: [['Entrevista de trabajo', 'Role play: you interview the learner for a job'], ['Planear un viaje', 'Plan a trip together'], ['Un problema con un pedido', 'Role play: you are customer service'], ['Debate: ¿trabajar desde casa?', 'Friendly debate about remote work; take the opposite side']], e: [['Debate: inteligencia artificial', 'Debate whether AI improves education; take the opposite side and push back'], ['Negociar un contrato', 'Role play: tough but polite negotiation'], ['Noticias y opiniones', 'Discuss an evergreen social issue in depth, without claiming current news'], ['Contar una anécdota', 'Exchange stories; push for vivid, idiomatic language']] };
-const LV = { b: 'A1-A2. Use very simple words and short sentences (max 15 words per turn)', i: 'B1-B2. Use everyday language, two or three sentences per turn', e: 'C1. Use rich, idiomatic English and challenge the learner' };
+const TOP = { b: [['Conocernos', 'Small talk to get to know each other'], ['Pedir en un café', 'Role play: you are the barista, the learner orders'], ['Mi día', 'Talk about daily routines'], ['Mi familia', 'Talk about family and home']], i: [['Entrevista de trabajo', 'Role play: you interview the learner for a job'], ['Planear un viaje', 'Plan a trip together'], ['Un problema con un pedido', 'Role play: you are customer service'], ['Debate: ¿trabajar desde casa?', 'Friendly debate about remote work; take the opposite side']], e: [['Debate: inteligencia artificial', 'Debate whether AI improves education; take the opposite side and push back'], ['Negociar un contrato', 'Role play: tough but polite negotiation'], ['Noticias y opiniones', 'Discuss an evergreen social issue in depth, without claiming current news'], ['Contar una anécdota', 'Exchange stories; push for vivid, idiomatic language']], n: [['Presentarte a un cliente', 'Role play: a first business meeting; you are a potential client'], ['Reunión de equipo', 'Role play: a project meeting about a delay; ask for opinions and proposals'], ['Negociar un precio', 'Role play: you are a buyer negotiating price and terms'], ['Presentar resultados', 'The learner presents quarterly results; you ask follow-up questions'], ['Entrevista para un ascenso', 'Role play: you interview the learner for a leadership role']] };
+const LV = { b: 'A1-A2. Use very simple words and short sentences (max 15 words per turn)', i: 'B1-B2. Use everyday language, two or three sentences per turn', e: 'C1. Use rich, idiomatic English and challenge the learner', n: 'B1-C1 business English. Use natural professional language, two or three sentences per turn, and in "why" also point out tone that is too direct or informal for business' };
 const FMT = 'Reply ONLY with JSON: {"reply": string, "ok": boolean, "better": string, "why": string, "sound": string}. "reply": your next turn in English, in character, ending with a question that keeps the talk going. "ok": true if the last learner message is correct and natural English. "better": if not ok, the learner\'s message corrected with minimal changes; else "". "why": if not ok, in Spanish, one or two short sentences on the most important mistake (structure or word choice), addressing the learner as tú; else "". "sound": only when the message was SPOKEN and a word looks misheard for a similar-sounding one, in Spanish, which word to pronounce more clearly and how; else "". Ignore punctuation and capital letters in spoken messages. For an opening turn use ok true and empty strings.';
 const T = () => chat && (TOP[chat.lv][chat.i] || TOP[chat.lv][0]);
 const keepC = () => ls.set(KEY + '-chat', chat);
@@ -172,6 +172,15 @@ async function mic() {
 }
 function pc(t) { const m = $('#cm'), p = $('#cp'); if (m) { m.classList.add('live'); m.innerHTML = ic('stop'); } if (p) p.textContent = t; }
 
+/* ---------- Frases del día ---------- */
+const HOME = !window.claude && /^https?:/.test(location.protocol) ? location.origin + location.pathname : ONLINE;
+const dn = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY), remLv = () => cfg('rem').lv || cfg('level');
+const daily = (lv, d) => { const a = C.daily[lv]; return a[dn(d) % a.length]; }, KIND = ['Saludo', 'Pregunta', 'Respuesta'];
+let hoyD = 0, hoyI = 0, reg = null, avisoOn = false;
+/* El aviso de la app instalada lee de aquí las frases y los días elegidos. */
+async function putDaily() { if (window.claude || !window.caches || !reg) return; try { const l = C.levels.find(x => x.id === remLv()), c = await caches.open('datos-ingles'); await c.put('frases.json', new Response(JSON.stringify({ sets: C.daily[l.id], days: cfg('rem').d, name: l.name }))); } catch {} }
+if (!window.claude && navigator.serviceWorker && window.isSecureContext && /^http/.test(location.protocol)) navigator.serviceWorker.ready.then(async r => { if (!('periodicSync' in r) || !window.Notification) return; reg = r; putDaily(); try { avisoOn = Notification.permission === 'granted' && (await r.periodicSync.getTags()).includes('frases'); } catch {} if (route() === 'ajustes') render(); });
+
 /* ---------- Vistas ---------- */
 const route = () => (location.hash.slice(1) || 'ruta'), go = h => { location.hash = h; };
 let shown = null, dlg = null, snd = null, shopTab = 'rasgos', tryOn = null, frLv = null;
@@ -180,7 +189,7 @@ const seg = (a, list, v) => `<div class="seg">${list.map(([k, t]) => `<button da
 const lvSeg = (a, v) => seg(a, C.levels.map(l => [l.id, l.name]), v);
 function top() { $('#top').innerHTML = `<b>Aprende inglés</b><span class="st" title="Racha" aria-label="Racha de ${streak()} días">${ic('fire')}${streak()}</span><a class="st" href="#avatar" style="color:#fff;text-decoration:none;min-height:44px" aria-label="${points()} puntos, ir a la tienda">${ic('star')}${points()}</a>${window.claude ? '<claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>' : ''}`; }
 function nav(r) {
-  const on = { ruta: 'ruta', leccion: 'ruta', hablar: 'hablar', frases: 'hablar', dialogo: 'hablar', claude: 'hablar', sonido: 'hablar', repaso: 'repaso', yo: 'yo', avatar: 'yo', ajustes: 'yo' }[r] || 'ruta', n = due().length;
+  const on = { ruta: 'ruta', leccion: 'ruta', hablar: 'hablar', frases: 'hablar', dialogo: 'hablar', claude: 'hablar', sonido: 'hablar', repaso: 'repaso', hoy: 'ruta', yo: 'yo', avatar: 'yo', ajustes: 'yo' }[r] || 'ruta', n = due().length;
   const hide = r === 'leccion' && ses && ses.end == null; $('#nav').style.display = hide ? 'none' : ''; document.body.classList.toggle('nav', !hide);
   $('#nav').innerHTML = [['ruta', 'Aprender', `${ic('home')}`], ['hablar', 'Hablar', ic('talk')], ['repaso', n ? `Repaso (${n})` : 'Repaso', ic('rev')], ['yo', 'Yo', avatar(me())]].map(([h, t, i]) => `<a href="#${h}" ${on === h ? 'aria-current="page"' : ''}>${i}<span>${t}</span></a>`).join('');
 }
@@ -191,8 +200,15 @@ const V = {
     return `${late ? `<div class="card"><b>Es hora de practicar.</b> <span class="mute">Te faltan ${Math.ceil(g - today)} minutos para la meta de hoy.</span></div>` : ''}
     ${ses && ses.end == null ? `<button class="go" data-a="resume">${avatar(tutor())}<span class="grow"><b>Continúa donde ibas</b><span class="small">${esc(ses.name)}, ejercicio ${ses.i + 1} de ${ses.ex.length}</span></span></button>` : n ? `<button class="go" data-a="les" data-u="${n[0].id}" data-l="${n[1]}">${avatar(tutor())}<span class="grow"><b>${esc(n[0].t)}</b><span class="small">${first ? 'Empieza por aquí' : 'Tu siguiente lección'}: ${LES[n[1]].toLowerCase()}, unos 4 minutos</span></span></button>` : '<div class="card"><b>Completaste toda la ruta.</b> Sigue con el repaso y las conversaciones.</div>'}
     <div class="on"><div class="row nw small" style="justify-content:space-between;margin-bottom:6px"><span>Meta de hoy</span><b>${Math.floor(today)} de ${g} min</b></div><div class="bar"><i style="width:${Math.min(100, 100 * today / g)}%"></i></div></div>
+    <button class="item" style="background:var(--bg)" data-a="go" data-v="hoy"><span class="ic">${ic('talk')}</span><span class="grow"><span class="small mute">Frases de hoy</span><b lang="en">${esc(daily(l.id, new Date())[2])}</b></span>${ic('back').replace('<svg', '<svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" style="transform:scaleX(-1)"')}</button>
     ${lvSeg('level', l.id)}<p class="on">${esc(l.cefr)}. ${esc(l.about)} ${first ? '<button data-a="test" style="color:var(--a);font-weight:700;padding:6px 0;text-decoration:underline">¿No sabes tu nivel? Haz la prueba</button>' : ''}</p>
     <ol class="rt" id="rt"><svg aria-hidden="true"></svg>${l.units.map((u, i) => { const d = done(u), now = n && n[0] === u; return `<li class="${now ? 'now' : d === 3 ? 'done' : ''}" style="--x:${X[i % 5]}%"><button data-a="unit" data-u="${u.id}"><span class="dot">${now ? BUS : d === 3 ? ic('ok').replace('<svg', '<svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"') : u.n}</span><span><b>${esc(u.t)}</b><span class="small">${esc(u.g)}</span><span class="pips" aria-label="${d} de 3 lecciones">${LES.map((_, k) => `<i class="${S.les[`${u.id}-${k}`] ? 'y' : ''}"></i>`).join('')}</span></span></button></li>`; }).join('')}</ol>`;
+  },
+  hoy() {
+    const lv = cfg('level'), d = addD(new Date(), hoyD), f = daily(lv, d), k = hoyI * 2;
+    return `${head('Frases del día', 'ruta')}${lvSeg('level', lv)}<div class="card"><div class="row nw">${icb('hoyd', 'back', 'Día anterior', 'data-v="-1"')}<p class="grow" style="text-align:center"><b>${hoyD === 0 ? 'Hoy' : hoyD === 1 ? 'Mañana' : hoyD === -1 ? 'Ayer' : ''}</b> ${esc(d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }))}</p><button class="ic" data-a="hoyd" data-v="1" aria-label="Día siguiente" style="transform:scaleX(-1)">${ic('back')}</button></div>
+    <ul class="list">${KIND.map((t, i) => `<li><button class="item" data-a="hoyi" data-v="${i}" aria-pressed="${i === hoyI}" ${i === hoyI ? 'style="outline:3px solid var(--link)"' : ''}><span class="ic" style="background:var(--bg)">${ic('play')}</span><span class="grow"><span class="small mute">${t}</span><b lang="en">${esc(f[i * 2])}</b><span class="small">${esc(f[i * 2 + 1])}</span></span></button></li>`).join('')}</ul>${btn('hoyall', ic('play') + 'Oír las tres', 'alt wide')}</div>
+    <div class="card"><h2>Dila tú</h2><p class="mute">${esc(f[k + 1])}</p>${box(f[k])}</div>${btn('go', 'Recibirlas como recordatorio', 'alt wide', 'data-v="ajustes"')}`;
   },
   unidad(id) {
     const u = unit(id); if (!u) return go('ruta'), '';
@@ -279,7 +295,11 @@ const V = {
     <div><label>Brillo</label>${seg('modo', [['', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']], cfg('modo'))}</div><div><label>Tamaño de letra</label>${seg('letra', [['', 'Normal'], ['grande', 'Grande']], cfg('letra'))}</div></div>
     <div class="card"><h2>Meta y recordatorio</h2><div><label>Meta diaria</label><div class="chips">${[5, 10, 15, 20, 30].map(n => `<button data-a="goal" data-v="${n}" aria-pressed="${cfg('goal') === n}">${n} min</button>`).join('')}</div></div>
     <div><label>Días</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => `<button data-a="rd" data-v="${d}" aria-pressed="${r.d.includes(d)}" aria-label="${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d]}">${D[d]}</button>`).join('')}</div></div><div><label for="remh">Hora</label><input class="ti" type="time" id="remh" data-c="remh" value="${esc(r.h)}"></div>
-    ${r.d.length ? `<a class="btn wide" href="${esc(gcal())}" target="_blank" rel="noopener">Crear el recordatorio en Google Calendar</a>${!window.claude || dl ? btn('ics', 'Descargar para otro calendario', 'alt wide') : ''}` : '<p>Elige al menos un día.</p>'}<p class="small mute">El aviso lo da tu calendario, así que suena aunque la app esté cerrada. Si cambias la hora o los días, borra el evento anterior y créalo de nuevo.</p></div>
+    <div><label for="remlv">Nivel de las frases</label><select class="ti" id="remlv" data-c="remlv"><option value="">El nivel que esté estudiando</option>${C.levels.map(l => `<option value="${l.id}" ${r.lv === l.id ? 'selected' : ''}>${l.name}</option>`).join('')}</select></div>
+    <div class="fix"><p class="small">El próximo recordatorio dirá:</p>${[0, 2, 4].map(k => `<p lang="en"><b>${esc(daily(remLv(), first(r, ...r.h.split(':').map(Number)))[k])}</b></p>`).join('')}</div>
+    ${r.d.length ? `<a class="btn wide" href="${esc(gcal())}" target="_blank" rel="noopener">Crear en Google Calendar</a><p class="small mute">Suena a la hora exacta aunque la app esté cerrada. En la descripción van las frases de tus días y un enlace a las de hoy.</p>
+    ${reg ? `${btn('aviso', avisoOn ? 'Desactivar el aviso de la app' : 'Activar el aviso de la app', 'alt wide')}<p class="small mute">Muestra las tres frases en la notificación, como máximo una vez al día. Chrome decide la hora y puede saltarse días si usas poco la app. Necesita la app instalada e internet en ese momento.</p>` : ''}
+    ${!window.claude || dl ? `${btn('ics', 'Descargar calendario con las frases', 'alt wide')}<p class="small mute">Cada aviso lleva sus tres frases y suena a tu hora. Google Calendar lo importa desde un computador y luego aparece en tu celular.</p>` : ''}<p class="small mute">Si cambias la hora, los días o el nivel, borra los eventos anteriores y créalos de nuevo.</p>` : '<p>Elige al menos un día.</p>'}<p id="msgr" class="small" role="status"></p></div>
     <div class="card"><h2>Datos</h2><p class="small mute">${doc ? 'Tu avance se guarda en tu cuenta y te sigue a otros dispositivos.' : 'Tu avance se guarda en este dispositivo.'}</p>${window.claude && dl ? btn('offline', 'Descargar copia sin conexión', 'alt wide') : ''}${V.ask ? `<p><b>Se borrarán lecciones, puntos y accesorios. No se puede deshacer.</b></p><div class="row nw">${btn('noreset', 'Cancelar', 'alt grow')}${btn('reset', 'Borrar todo', 'grow', 'style="background:#b3261e"')}</div>` : btn('askreset', 'Borrar mi avance', 'alt wide')}<p id="msg" class="small" role="status"></p></div>`;
   }
 };
@@ -292,11 +312,23 @@ function fin() {
   const test = ses.kind === 'test', l = test && C.levels.find(x => x.id === ses.lv), n = nextUp();
   return `<div class="card" style="text-align:center">${avatar(me(), '" style="width:130px;height:240px;border-radius:20px;margin:auto', 'full')}<h1>${test ? `Tu nivel: ${esc(l.name)}` : ses.end >= 80 ? '¡Muy bien!' : 'Lección terminada'}</h1><p>${test ? `${ses.ok} de ${ses.n} respuestas correctas. Tu ruta empieza en ${esc(l.cefr)}, y puedes cambiarla cuando quieras.` : `Acertaste ${ses.ok} de ${ses.n} a la primera (${ses.end} %).`}</p>${!test && ses.miss.length ? `<div style="text-align:left"><h3>Para repasar</h3>${[...new Set(ses.miss)].slice(0, 5).map(m => `<p lang="en">${esc(m)}</p>`).join('')}</div>` : ''}${ses.kind !== 'rev' && n ? btn('les', 'Siguiente lección', 'wide', `data-u="${n[0].id}" data-l="${n[1]}"`) : ''}${btn('home', 'Volver a la ruta', 'alt wide')}</div>`;
 }
-function gcal() { const r = cfg('rem'), [h, m] = r.h.split(':').map(Number), s = first(r, h, m), e = new Date(+s + 15 * 6e4), f = d => `${day(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`, q = new URLSearchParams({ action: 'TEMPLATE', text: 'Practicar inglés', details: 'Tu sesión de inglés de hoy.' + (ONLINE.startsWith('https') ? ' ' + ONLINE : ''), dates: f(s) + '/' + f(e), recur: 'RRULE:' + rule(r) }); try { q.set('ctz', Intl.DateTimeFormat().resolvedOptions().timeZone); } catch {} return 'https://calendar.google.com/calendar/render?' + q; }
+const stamp = d => `${day(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`, NOM = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+function gcal() {
+  const r = cfg('rem'), lv = remLv(), s = first(r, ...r.h.split(':').map(Number)), e = new Date(+s + 15 * 6e4), L = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) if (r.d.includes(d)) { const x = addD(monday(s), (d + 6) % 7); L.push(NOM[d] + ':', ...[0, 7, 14].map(k => daily(lv, addD(x, k))).map(f => `- ${f[0]} ${f[2]} ${f[4]}`)); }
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: `Inglés (${C.levels.find(l => l.id === lv).name}): tus frases de hoy`, details: (HOME.startsWith('http') ? `Frases de hoy: ${HOME}#hoy\n\n` : '') + L.join('\n'), dates: stamp(s) + '/' + stamp(e), recur: 'RRULE:' + rule(r) });
+  try { q.set('ctz', Intl.DateTimeFormat().resolvedOptions().timeZone); } catch {} return 'https://calendar.google.com/calendar/render?' + q;
+}
 const rule = r => 'FREQ=WEEKLY;BYDAY=' + r.d.map(d => ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][d]).join(',');
 const first = (r, h, m) => { let d = new Date(); d.setHours(h, m, 0, 0); for (let i = 0; i < 8 && (!r.d.includes(d.getDay()) || d < new Date()); i++) d = addD(d, 1); return d; };
-function ics() { const r = cfg('rem'), [h, m] = r.h.split(':').map(Number), s = first(r, h, m), f = d => `${day(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`; return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Aprende ingles//ES', 'BEGIN:VEVENT', 'UID:' + dev + '-' + Date.now() + '@aprende-ingles', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART:' + f(s), 'DURATION:PT15M', 'RRULE:' + rule(r), 'SUMMARY:Practicar inglés', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Practicar inglés', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n'); }
-async function file(name, data, type) { const m = t => { const e = $('#msg'); if (e) e.textContent = t; }; try { const b = new Blob([data], { type }); if (dl) await dl.save({ filename: name, data: b }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); } m('Descarga lista.'); } catch { m('La descarga no se completó.'); } }
+/* Un evento por día elegido y por semana del ciclo de tres semanas, para que cada aviso lleve sus frases. */
+function ics() {
+  const r = cfg('rem'), lv = remLv(), t = r.h.split(':').map(Number), s0 = first(r, ...t), X = v => v.replace(/([\\,;])/g, '\\$1').replace(/\n/g, '\\n'), now = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+  const fold = l => { const o = []; let c = '', n = 0; for (const h of l) { const b = new TextEncoder().encode(h).length; if (n + b > 73) { o.push(c); c = ' '; n = 1; } c += h; n += b; } o.push(c); return o.join('\r\n'); };
+  const ev = [...Array(21)].map((_, i) => addD(s0, i)).filter(d => r.d.includes(d.getDay())).flatMap(d => { const f = daily(lv, d); return ['BEGIN:VEVENT', `UID:${dev}-${lv}-${stamp(d)}@aprende-ingles`, 'DTSTAMP:' + now, 'DTSTART:' + stamp(d), 'DURATION:PT15M', 'RRULE:FREQ=WEEKLY;INTERVAL=3', 'SUMMARY:' + X(`${f[2]} ${f[4]}`), 'DESCRIPTION:' + X([0, 2, 4].map((k, i) => `${KIND[i]}: ${f[k]} (${f[k + 1]})`).join('\n') + (HOME.startsWith('http') ? `\n${HOME}#hoy` : '')), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + X(f[2]), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT']; });
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Aprende ingles//ES', ...ev, 'END:VCALENDAR', ''].map(fold).join('\r\n');
+}
+async function file(name, data, type, at = '#msg') { const m = t => { const e = $(at); if (e) e.textContent = t; }; try { const b = new Blob([data], { type }); if (dl) await dl.save({ filename: name, data: b }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); } m('Descarga lista.'); } catch { m('La descarga no se completó.'); } }
 
 /* ---------- Pintar ---------- */
 function skin() {
@@ -319,7 +351,7 @@ function render() {
 const A = {
   go: d => go(d.v), resume: () => go('leccion'), unit: d => go('u-' + d.u), home: () => { ses = null; keep(); go('ruta'); }, quit: () => { Voice.stop(); go('ruta'); },
   les: d => { const u = unit(d.u); start('les', make(u, +d.l), { u: u.id, l: +d.l, name: `${u.t}: ${LES[d.l].toLowerCase()}` }); },
-  test: () => { const ex = C.levels.flatMap(l => l.units.slice(0, 4).map(u => ({ ...gapEx(u.gaps[1]), lv: l.id }))); start('test', ex, { log: {}, name: 'Prueba de nivel' }); },
+  test: () => { const ex = C.levels.filter(l => l.id !== 'n').flatMap(l => l.units.slice(0, 4).map(u => ({ ...gapEx(u.gaps[1]), lv: l.id }))); start('test', ex, { log: {}, name: 'Prueba de nivel' }); },
   rev: d => { const k = (d.v ? shuf(Object.keys(S.cards)) : due()).slice(0, 12); if (k.length) start('rev', shuf(k.map(revEx)), { name: 'Repaso' }); },
   ans: d => { if (ses.kind === 'test') { ses.log[ses.i] = d.v === cur().a; } answer(d.v); }, next, say: d => say(d.t, d.s),
   noear: () => { ses.st = { ...(ses.st || {}), show: 1 }; render(); },
@@ -328,7 +360,7 @@ const A = {
   playall: async d => { const u = unit(d.u), other = AVATARS.find(a => a.g !== tutor().g && !a.k); for (const [i, l] of u.talk.lines.entries()) { document.querySelectorAll('.bub').forEach((b, j) => b.style.outline = j === i ? '3px solid var(--link)' : ''); if (!await say(l[1], 0, i % 2 ? other : tutor())) break; } document.querySelectorAll('.bub').forEach(b => b.style.outline = ''); },
   hear: () => say(spk.x), slow: () => say(spk.x, 1), talk, mine: () => { Voice.stop(); new Audio(spk.url).play().catch(() => {}); },
   rec: async () => { if (Voice.recording()) return Voice.endRec(); const me = spk; try { await Voice.record(u => { me.url = u; if (spk === me) paint(); }); me.err = ''; } catch (e) { me.err = errT(e); } paint(); },
-  level: d => { V.fi = 0; setCfg({ level: d.v }); render(); },
+  level: d => { V.fi = 0; if (route() === 'hoy') spk = null; setCfg({ level: d.v }); putDaily(); render(); },
   dlg: d => { dlg = { u: d.u, i: 1, r: [] }; spk = null; route() === 'dialogo' ? render() : go('dialogo'); say(unit(d.u).talk.lines[0][1]); },
   dnext: () => { if (spk && spk.r) dlg.r.push(spk.r.pct); const L = unit(dlg.u).talk.lines; dlg.i += 1; spk = null; if (dlg.i < L.length) { dlg.i++; render(); say(L[dlg.i - 1][1]); } else render(); },
   fnext: () => { V.fi++; spk = null; Voice.hush(); render(); }, snd: d => { snd = { id: d.v, q: 0, a: Math.random() * 2 | 0, g: null, ok: 0, n: 0 }; spk = null; go('sonido'); },
@@ -340,17 +372,29 @@ const A = {
   buy: () => { const [c, id] = tryOn; if (S.own[id] || points() < price[id]) return; S.own[id] = 1; tryOn = null; setCfg({ me: { ...me(), w: { ...me().w, [c]: id } } }); render(); },
   tutor: d => { setCfg({ tutor: d.v, uri: '' }); render(); A.try(); }, gen: d => { setCfg({ gen: d.v, uri: '' }); render(); A.try(); }, src: d => { setCfg({ src: d.v }); render(); A.try(); }, cv: d => { setCfg({ claude: d.v }); render(); A.try(); }, try: () => say(`Hi! I’m ${tutor().name}. Let’s practice English together.`),
   tema: d => { setCfg({ tema: d.v }); render(); }, fondo: d => { setCfg({ fondo: d.v }); render(); }, modo: d => { setCfg({ modo: d.v }); render(); }, letra: d => { setCfg({ letra: d.v }); render(); }, goal: d => { setCfg({ goal: +d.v }); render(); },
-  rd: d => { const r = clone(cfg('rem')), n = +d.v; r.d = r.d.includes(n) ? r.d.filter(x => x !== n) : [...r.d, n]; setCfg({ rem: r }); render(); }, ics: () => file('practicar-ingles.ics', ics(), 'text/calendar'),
+  rd: d => { const r = clone(cfg('rem')), n = +d.v; r.d = r.d.includes(n) ? r.d.filter(x => x !== n) : [...r.d, n]; setCfg({ rem: r }); putDaily(); render(); }, ics: () => file('frases-de-ingles.ics', ics(), 'text/calendar', '#msgr'),
+  hoyd: d => { hoyD += +d.v; spk = null; render(); }, hoyi: d => { if (hoyI !== +d.v) { hoyI = +d.v; spk = null; render(); } say(daily(cfg('level'), addD(new Date(), hoyD))[hoyI * 2]); },
+  hoyall: async () => { const f = daily(cfg('level'), addD(new Date(), hoyD)); for (const k of [0, 2, 4]) if (!await say(f[k])) break; },
+  aviso: async () => {
+    const m = t => { const e = $('#msgr'); if (e) e.textContent = t; };
+    try {
+      if (avisoOn) { await reg.periodicSync.unregister('frases'); avisoOn = false; render(); return m('Aviso desactivado.'); }
+      if (await Notification.requestPermission() !== 'granted') return m('Permite las notificaciones de la app en Chrome para recibir el aviso.');
+      await reg.periodicSync.register('frases', { minInterval: 12 * 36e5 }); avisoOn = true; await putDaily(); const f = daily(remLv(), new Date());
+      await reg.showNotification('Así se verán tus frases', { body: `${f[0]}\n${f[2]}\n${f[4]}`, icon: 'icon-192.png', tag: 'frases', lang: 'en' }); render(); m('Listo. Te mostramos un ejemplo ahora.');
+    } catch { m('Primero instala la app: menú de Chrome, Agregar a la pantalla principal. Ábrela desde el ícono y vuelve a intentarlo.'); }
+  },
   offline: async () => { try { const r = await fetch('aprende-ingles.html'); if (!r.ok) throw 0; file('aprende-ingles.html', await r.text(), 'text/html'); } catch { $('#msg').textContent = 'No se pudo preparar la copia.'; } },
   askreset: () => { V.ask = 1; render(); }, noreset: () => { V.ask = 0; render(); }, reset: () => { const c = S.cfg; S = { ...blank(), r: Date.now(), cfg: { ...c, me: c.me ? { ...c.me, w: {} } : null }, ct: Date.now() }; ses = null; keep(); save(1); go('ruta'); }
 };
 document.addEventListener('click', e => { const w = e.target.closest('.wd .n'); if (w) return say(w.textContent.replace(/[^\w’'-]/g, '')); const b = e.target.closest('[data-a]'); if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.f; if (f === 'type') { const v = $('#tx').value; if (v.trim()) answer(v); } if (f === 'chat') { Voice.hush(); talking = false; send($('#cx').value, 0); } });
 document.addEventListener('input', e => { if (e.target.id === 'cx' && chat) { chat.draft = e.target.value; keepC(); } if (e.target.id === 'tx' && ses) { ses.st = { v: e.target.value }; keep(); } });
-document.addEventListener('change', e => { const c = e.target.dataset.c, v = e.target.value; if (!c) return; if (c === 'remh') { if (!v) return; setCfg({ rem: { ...cfg('rem'), h: v } }); render(); } else { setCfg({ [c]: c === 'rate' ? +v : v }); render(); A.try(); } });
+document.addEventListener('change', e => { const c = e.target.dataset.c, v = e.target.value; if (!c) return; if (c === 'remh') { if (!v) return; setCfg({ rem: { ...cfg('rem'), h: v } }); putDaily(); render(); } else if (c === 'remlv') { setCfg({ rem: { ...cfg('rem'), lv: v } }); putDaily(); render(); } else { setCfg({ [c]: c === 'rate' ? +v : v }); render(); A.try(); } });
 document.addEventListener('keydown', e => { if (route() !== 'leccion' || !ses || ses.end != null || /INPUT|SELECT/.test(e.target.tagName)) return; const o = document.querySelectorAll('.opt'); if (/^[1-4]$/.test(e.key) && o[e.key - 1]) o[e.key - 1].click(); });
 Voice.on(on => { document.querySelectorAll('.talkable').forEach(a => a.classList.toggle('talk', !!on)); if (on === undefined && route() === 'ajustes') render(); });
 addEventListener('hashchange', render); new ResizeObserver(track).observe(main);
+if (!C.levels.some(l => l.id === cfg('level'))) S.cfg.level = 'b';
 skin(); if (ses && ses.end != null) { ses = null; keep(); } if (ses && Date.now() - ses.t < 6e4 && !location.hash) location.hash = 'leccion'; render();
 
 /* ---------- Funciones en línea (cuando la app se abre en Claude) ---------- */
